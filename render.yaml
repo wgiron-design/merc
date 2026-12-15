@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: merc-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: MERC_JWT_SECRET
+        generateValue: true
+      - key: MERC_DEMO_LOGIN_ENABLED
+        value: "true"
+      - key: MERC_CORS_ORIGIN_REGEX
+        value: "^https://([a-z0-9-]+\\.)?(workers\\.dev|pages\\.dev)$"
+      - key: MERC_CORS_ORIGINS
+        value: ""
+      - key: MERC_OGR2OGR_BIN
+        value: "/usr/bin/ogr2ogr"
+      - key: PYTHONUNBUFFERED
+        value: "1"

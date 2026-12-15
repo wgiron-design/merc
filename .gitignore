@@ -1,0 +1,34 @@
+# Credenciales y configuracion local sensible
+BD/parametros.md
+.env
+.env.*
+!.env.example
+*.dump
+*.backup
+*.sql.gz
+
+# Dependencias y compilaciones locales
+frontend/node_modules/
+frontend/dist/
+frontend/.wrangler/
+frontend/.cloudflare/
+backend/**/__pycache__/
+*.pyc
+.pytest_cache/
+**/.pytest_cache/
+
+# Carpetas pesadas / documentacion / prototipos no requeridos en el despliegue
+Video/
+presentacion/
+entrega_pnud/
+Manual/
+manuales/
+prototipo/
+prototipo_pantallas/
+alcance/
+deuda tecnica/
+fase radar/
+priorizacion/
+prompts/
+todas las fases/
+build_merc_deck.py
