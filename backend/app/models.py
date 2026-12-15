@@ -82,12 +82,8 @@ def format_buffer_seal(buffer_m: float, buffers_by_hazard: Optional[Any] = None)
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
-
-
-class DemoSwitchRequest(BaseModel):
-    username: str
+    username: str = Field(..., min_length=1, max_length=80)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class PiiUnlockRequest(BaseModel):

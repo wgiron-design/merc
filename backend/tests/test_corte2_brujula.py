@@ -10,16 +10,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(__file__))
 from app.config import DB_DSN
 from app.main import app
+from _auth_helper import get_test_auth_header
 
 client = TestClient(app)
 
 
 def _auth_header(username: str = "analista.mides") -> dict:
-    r = client.post("/api/auth/demo-switch", json={"username": username})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}", "X-MERC-Session-Id": "pytest-brujula-session"}
+    return get_test_auth_header(client, username, "pytest-brujula-session")
 
 
 def test_o1_multikey_and_exclusion_simulator():

@@ -16,19 +16,16 @@ import pymupdf
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(__file__))
 from app.config import DB_DSN
 from app.main import app
+from _auth_helper import get_test_auth_header
 
 client = TestClient(app)
 
 
 def _auth_header(username: str, session_id: str) -> Dict[str, str]:
-    r = client.post("/api/auth/demo-switch", json={"username": username})
-    assert r.status_code == 200, f"Login failed for {username}: {r.text}"
-    return {
-        "Authorization": f"Bearer {r.json()['access_token']}",
-        "X-MERC-Session-Id": session_id,
-    }
+    return get_test_auth_header(client, username, session_id)
 
 
 def _cleanup_event_records(evento_id: str, extra_corte_ids: Optional[List[str]] = None) -> None:

@@ -28,6 +28,57 @@ import type {
   ViewMode,
 } from "../types/merc";
 
+const AUTH_SESSION_KEY = "merc_v11_auth_session";
+
+function readSessionAuth(): { token: string | null; user: MercUser | null } {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) {
+      return { token: null, user: null };
+    }
+    const raw = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return { token: null, user: null };
+    const parsed = JSON.parse(raw) as { token?: unknown; user?: unknown };
+    if (typeof parsed.token === "string" && parsed.token && parsed.user && typeof parsed.user === "object") {
+      return { token: parsed.token, user: parsed.user as MercUser };
+    }
+  } catch {
+    // Ignore malformed sessionStorage payload
+  }
+  return { token: null, user: null };
+}
+
+function writeSessionAuth(token: string | null, user: MercUser | null): void {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    if (token && user) {
+      window.sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ token, user }));
+    } else {
+      window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage quota/security errors
+  }
+}
+
+function clearLegacyLocalAuth(): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const raw = window.localStorage.getItem("merc_v11_store");
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { state?: Record<string, unknown> };
+    if (parsed?.state && ("token" in parsed.state || "user" in parsed.state)) {
+      delete parsed.state.token;
+      delete parsed.state.user;
+      window.localStorage.setItem("merc_v11_store", JSON.stringify(parsed));
+    }
+  } catch {
+    // Ignore malformed localStorage payload
+  }
+}
+
+clearLegacyLocalAuth();
+const initialSessionAuth = readSessionAuth();
+
 const DEFAULT_LAYER_VISIBILITY: LayerVisibilityMap = {
   municipios: true,
   lugares_poblados: true,
@@ -105,6 +156,7 @@ interface MercState {
 
   setActivePhase: (p: ActivePhase) => void;
   setAuth: (token: string | null, user: MercUser | null) => void;
+  logout: () => void;
   setTheme: (t: "dark" | "light") => void;
   setViewMode: (v: ViewMode) => void;
   toggleMun: (codMun: string) => void;
@@ -166,8 +218,8 @@ export const useMercStore = create<MercState>()(
   persist(
     (set, get) => ({
       activePhase: "RADAR",
-      token: null,
-      user: null,
+      token: initialSessionAuth.token,
+      user: initialSessionAuth.user,
       theme: "dark",
       viewMode: "split",
       codMuns: ["1607", "1909", "2211"],
@@ -244,7 +296,14 @@ export const useMercStore = create<MercState>()(
       refreshCounter: 0,
 
       setActivePhase: (activePhase) => set({ activePhase, page: 1, drawTool: "select", gisPanel: "none" }),
-      setAuth: (token, user) => set({ token, user }),
+      setAuth: (token, user) => {
+        writeSessionAuth(token, user);
+        set({ token, user });
+      },
+      logout: () => {
+        writeSessionAuth(null, null);
+        set({ token: null, user: null });
+      },
       setTheme: (theme) => {
         document.documentElement.classList.toggle("dark", theme === "dark");
         document.documentElement.classList.toggle("light", theme === "light");
@@ -374,8 +433,6 @@ export const useMercStore = create<MercState>()(
       name: "merc_v11_store",
       partialize: (st) => ({
         activePhase: st.activePhase,
-        token: st.token,
-        user: st.user,
         theme: st.theme,
         viewMode: st.viewMode,
         codMuns: st.codMuns,

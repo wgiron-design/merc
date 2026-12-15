@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiFetch } from "../api/client";
 import { useMercStore } from "../store/useMercStore";
-import type { EventoItem, MunicipioItem, RoleType } from "../types/merc";
+import type { EventoItem, MunicipioItem } from "../types/merc";
 
 interface ShellHeaderProps {
   onOpenSecurityModal: () => void;
@@ -46,37 +46,14 @@ export const ShellHeader: React.FC<ShellHeaderProps> = ({ onOpenSecurityModal, o
     return () => clearInterval(id);
   }, [store.user?.pii_unlocked, store.user?.pii_expira_en]);
 
-  const handleRoleSwitch = async (nextRole: RoleType) => {
-    const userMap: Record<RoleType, string> = {
-      visualizador: "vis.publico",
-      analista_tecnico: store.user?.institucion === "CONRED" ? "analista.conred" : "analista.mides",
-      validador_pii: "validador.mides",
-      admin: "admin.central",
-    };
+  const handleLogout = async () => {
     try {
-      const res = await apiFetch<{ access_token: string; user: any }>("/api/auth/demo-switch", {
-        method: "POST",
-        body: JSON.stringify({ username: userMap[nextRole] }),
-      });
-      store.setAuth(res.access_token, res.user);
-      store.showToast(`Sesión activa: ${res.user.rol} (${res.user.institucion})`, "ok");
-    } catch (err: any) {
-      store.showToast(err.message, "error");
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Ignore network/expired error on logout and clear local session anyway
     }
-  };
-
-  const handleInstSwitch = async (inst: "MIDES" | "CONRED") => {
-    const uname = inst === "CONRED" ? "analista.conred" : "analista.mides";
-    try {
-      const res = await apiFetch<{ access_token: string; user: any }>("/api/auth/demo-switch", {
-        method: "POST",
-        body: JSON.stringify({ username: uname }),
-      });
-      store.setAuth(res.access_token, res.user);
-      store.showToast(`Institución aislada activa: ${res.user.institucion}`, "ok");
-    } catch (err: any) {
-      store.showToast(err.message, "error");
-    }
+    store.logout();
+    store.showToast("Sesión cerrada correctamente.", "ok");
   };
 
   const handleUnlockPii = async (e: React.FormEvent) => {
@@ -177,7 +154,7 @@ export const ShellHeader: React.FC<ShellHeaderProps> = ({ onOpenSecurityModal, o
               </button>
             </div>
             <span className="px-2 py-1 rounded-lg border border-slate-700 text-[11px] text-slate-400 font-mono">
-              EPSG:32616 · localhost:5433/merc
+              EPSG:32616 · PostGIS
             </span>
           </div>
 
@@ -270,29 +247,14 @@ export const ShellHeader: React.FC<ShellHeaderProps> = ({ onOpenSecurityModal, o
             </select>
           </div>
 
-          {/* RBAC 4 Roles + Candado PII TTL 15 min */}
+          {/* Sesión autenticada + Candado PII TTL 15 min + Cerrar sesión */}
           <div className="lg:col-span-3 flex flex-wrap items-center justify-end gap-1.5">
-            <select
-              value={store.user?.rol || "analista_tecnico"}
-              onChange={(e) => handleRoleSwitch(e.target.value as RoleType)}
-              className="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 font-semibold"
+            <span
+              title={store.user?.nombre_mostrar || ""}
+              className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900/70 font-mono font-bold text-slate-200"
             >
-              <option value="visualizador">👁️ visualizador (Sin POINT)</option>
-              <option value="analista_tecnico">🛠️ analista_tecnico</option>
-              <option value="validador_pii">🛡️ validador_pii (TTL 15m)</option>
-              <option value="admin">⚙️ admin (Sin auto-PII)</option>
-            </select>
-
-            {store.user?.rol === "analista_tecnico" && (
-              <select
-                value={store.user.institucion}
-                onChange={(e) => handleInstSwitch(e.target.value as "MIDES" | "CONRED")}
-                className="px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 font-mono font-bold"
-              >
-                <option value="MIDES">MIDES</option>
-                <option value="CONRED">CONRED</option>
-              </select>
-            )}
+              👤 {store.user?.username} · {store.user?.rol} · {store.user?.institucion}
+            </span>
 
             {store.user?.rol === "validador_pii" &&
               (store.user.pii_unlocked ? (
@@ -312,6 +274,14 @@ export const ShellHeader: React.FC<ShellHeaderProps> = ({ onOpenSecurityModal, o
                   🔓 Desbloquear PII
                 </button>
               ))}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-2.5 py-1 rounded-lg font-bold border border-rose-500/50 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition cursor-pointer"
+            >
+              🚪 Cerrar sesión
+            </button>
           </div>
         </div>
       </header>

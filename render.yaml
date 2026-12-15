@@ -12,7 +12,9 @@ services:
       - key: MERC_JWT_SECRET
         generateValue: true
       - key: MERC_DEMO_LOGIN_ENABLED
-        value: "true"
+        value: "false"
+      - key: MERC_EXPOSE_API_DOCS
+        value: "false"
       - key: MERC_CORS_ORIGIN_REGEX
         value: "^https://([a-z0-9-]+\\.)?(workers\\.dev|pages\\.dev)$"
       - key: MERC_CORS_ORIGINS

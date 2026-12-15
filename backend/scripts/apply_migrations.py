@@ -1,10 +1,16 @@
 import json
 import os
-import bcrypt
+import sys
 import psycopg
 
-DB_DSN = os.getenv("MERC_DB_DSN", "host=localhost port=5433 dbname=merc user=postgres password=12345")
-SQL_DIR = os.path.join(os.path.dirname(__file__), "..", "sql")
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+from seed_security_users import apply_security_seed_on_conn  # noqa: E402
+
+DB_DSN = os.getenv("DATABASE_URL") or os.getenv("MERC_DB_DSN", "host=localhost port=5433 dbname=merc user=postgres password=12345")
+SQL_DIR = os.path.join(SCRIPTS_DIR, "..", "sql")
 SQL_PATH = os.path.join(SQL_DIR, "01_corte1_nucleo_radar.sql")
 SQL_CORTE2_PATH = os.path.join(SQL_DIR, "02_corte2_brujula_p1.sql")
 SQL_CORTE3_PATH = os.path.join(SQL_DIR, "03_corte3_escudo_p2.sql")
@@ -25,29 +31,10 @@ def main():
         with conn.cursor() as cur:
             cur.execute(sql_script)
 
-            # Sembrar usuarios demo con hashes bcrypt reales (password demo: Merc2026!)
-            pw_hash = bcrypt.hashpw(b"Merc2026!", bcrypt.gensalt()).decode("utf-8")
-            demo_users = [
-                ("vis.publico", "Visualizador Institucional", "visualizador", "CONRED", "NACIONAL", ["1607", "1909", "2211"], None, None),
-                ("analista.mides", "Analista Técnico MIDES", "analista_tecnico", "MIDES", "NACIONAL", ["1607", "1909", "2211"], None, None),
-                ("analista.conred", "Analista Técnico CONRED", "analista_tecnico", "CONRED", "NACIONAL", ["1607", "1909", "2211"], None, None),
-                ("validador.mides", "Validador Nominal PII MIDES", "validador_pii", "MIDES", "NACIONAL", ["1607", "1909", "2211"], "admin.central", "dir.gobernanza.mides#TOKEN-8841"),
-                ("admin.central", "Administrador Plataforma MERC", "admin", "MIDES", "NACIONAL", ["1607", "1909", "2211"], None, None),
-            ]
-            for u in demo_users:
-                cur.execute("""
-                    INSERT INTO public.usuarios_merc (
-                        username, password_hash, nombre_mostrar, rol, institucion,
-                        ambito_territorial, cod_muns_permitidos, firma1_admin, firma2_autorizador
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (username) DO UPDATE SET
-                        nombre_mostrar = EXCLUDED.nombre_mostrar,
-                        rol = EXCLUDED.rol,
-                        institucion = EXCLUDED.institucion,
-                        ambito_territorial = EXCLUDED.ambito_territorial,
-                        cod_muns_permitidos = EXCLUDED.cod_muns_permitidos;
-                """, (u[0], pw_hash, u[1], u[2], u[3], u[4], u[5], u[6], u[7]))
+        # Aplicar migracion de seguridad 05 y sembrar usuarios reales con hashes bcrypt ($2b$12$)
+        apply_security_seed_on_conn(conn)
+
+        with conn.cursor() as cur:
 
             # Sembrar snapshot inicial CORTE-RADAR-2026-11A si no existe
             cur.execute("SELECT 1 FROM public.cortes_radar WHERE corte_id = 'CORTE-RADAR-2026-11A';")

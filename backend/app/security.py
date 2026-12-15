@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 import bcrypt
@@ -9,23 +10,76 @@ from app.db import get_conn
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+# Pre-computed dummy bcrypt hash ($2b$12$) for constant-time rejection of unknown usernames.
+_DUMMY_BCRYPT_HASH = "$2b$12$NRQlknPGhcjHVo3Abjh/n.Uu7cx0USLULVUwUI71WBdxbL5phCZ0K"
+
+
+def hash_password(plain_password: str) -> str:
+    return bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("utf-8")
+
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), password_hash.encode("utf-8"))
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), password_hash.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 
-def create_access_token(user_row: Dict[str, Any]) -> str:
+def dummy_verify_password(plain_password: str) -> None:
+    verify_password(plain_password, _DUMMY_BCRYPT_HASH)
+
+
+def get_client_ip(request: Request) -> str:
+    cf_ip = (request.headers.get("CF-Connecting-IP") or "").strip()
+    if cf_ip:
+        return cf_ip[:64]
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    if request.client and request.client.host:
+        return str(request.client.host)[:64]
+    return "127.0.0.1"
+
+
+def create_access_token(user_row: Dict[str, Any], ip_origen: str = "127.0.0.1") -> str:
     now = datetime.now(timezone.utc)
+    exp = now + timedelta(hours=JWT_EXPIRE_HOURS)
+    jti = uuid.uuid4().hex
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO public.sesiones_auth_merc (jti, usuario_id, username, ip_origen, expira_en)
+                VALUES (%s, %s, %s, %s, %s);
+                """,
+                (jti, user_row["usuario_id"], user_row["username"], ip_origen[:64], exp),
+            )
     payload = {
         "sub": user_row["username"],
+        "jti": jti,
         "rol": user_row["rol"],
         "institucion": user_row["institucion"],
         "ambito_territorial": user_row["ambito_territorial"],
         "cod_muns_permitidos": user_row["cod_muns_permitidos"],
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(hours=JWT_EXPIRE_HOURS)).timestamp()),
+        "exp": int(exp.timestamp()),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def revoke_session(jti: str) -> None:
+    if not jti:
+        return
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE public.sesiones_auth_merc
+                SET revocada = true, revocada_en = now()
+                WHERE jti = %s AND NOT revocada;
+                """,
+                (jti,),
+            )
 
 
 def append_audit_event(
@@ -83,25 +137,41 @@ def get_current_user(
         ) from exc
 
     username = payload.get("sub")
+    jti = payload.get("jti")
+    if not username or not jti:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token JWT sin identificador de sesión válido.",
+        )
+
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT usuario_id, username, nombre_mostrar, rol, institucion,
-                       ambito_territorial, cod_muns_permitidos, activo
-                FROM public.usuarios_merc
-                WHERE username = %s AND activo = true;
+                SELECT u.usuario_id, u.username, u.nombre_mostrar, u.rol, u.institucion,
+                       u.ambito_territorial, u.cod_muns_permitidos, u.activo
+                FROM public.sesiones_auth_merc s
+                JOIN public.usuarios_merc u ON u.usuario_id = s.usuario_id
+                WHERE s.jti = %s
+                  AND s.revocada = false
+                  AND s.expira_en > now()
+                  AND u.username = %s
+                  AND u.activo = true;
                 """,
-                (username,),
+                (jti, username),
             )
             user = cur.fetchone()
     if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no activo o inexistente")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesión inválida, revocada o expirada.",
+        )
 
     pii_sess = get_active_pii_session(user["username"]) if user["rol"] == "validador_pii" else None
+    user["jti"] = jti
     user["pii_unlocked"] = bool(pii_sess)
     user["pii_session"] = pii_sess
-    user["ip_origen"] = request.client.host if request.client else "127.0.0.1"
+    user["ip_origen"] = get_client_ip(request)
     sess_id = (request.headers.get("X-MERC-Session-Id") or "").strip()[:80]
     user["sesion_id"] = sess_id or "default-session"
     return user

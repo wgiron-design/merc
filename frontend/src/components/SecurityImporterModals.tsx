@@ -144,7 +144,7 @@ export const SecurityRbacModal: React.FC<{ onClose: () => void }> = ({ onClose }
   const store = useMercStore();
   const [auditEvents, setAuditEvents] = useState<any[]>([]);
   const [testResult, setTestResult] = useState<string>("");
-  const [dualTarget, setDualTarget] = useState("analista.mides");
+  const [dualTarget, setDualTarget] = useState("mides");
   const [dualSigner2, setDualSigner2] = useState("dir.gobernanza.mides#TOKEN-8841");
 
   const loadAudit = () => {
@@ -159,7 +159,7 @@ export const SecurityRbacModal: React.FC<{ onClose: () => void }> = ({ onClose }
     try {
       await apiFetch("/api/security/dual-grant-pii", {
         method: "POST",
-        body: JSON.stringify({ target_username: store.user?.username || "admin.central", firma2_autorizador: "admin.central" }),
+        body: JSON.stringify({ target_username: store.user?.username || "git2026", firma2_autorizador: store.user?.username || "git2026" }),
       });
     } catch (err: any) {
       setTestResult(`⛔ BLOQUEADO POR BACKEND: ${err.message}`);
