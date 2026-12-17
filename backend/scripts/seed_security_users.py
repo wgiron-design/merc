@@ -34,6 +34,17 @@ SECURITY_USERS = (
         "firma2_autorizador": None,
     },
     {
+        "username": "pnud",
+        "password_hash": "$2b$12$kVnzTTsLsskKlIulOEpMtORmYFIuwnuYHooArh0M5Uma7Rp9bk8SW",
+        "nombre_mostrar": "Administrador PNUD MERC",
+        "rol": "admin",
+        "institucion": "MIDES",
+        "ambito_territorial": "NACIONAL",
+        "cod_muns_permitidos": ["1607", "1909", "2211"],
+        "firma1_admin": None,
+        "firma2_autorizador": None,
+    },
+    {
         "username": "pii",
         "password_hash": "$2b$12$e/34oXJ2pXLqlXLsNCm0IuaOgfcwHQCR7wQQVLbPEvq5HJkNQkvSu",
         "nombre_mostrar": "Validador Nominal PII MIDES",

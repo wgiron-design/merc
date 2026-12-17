@@ -48,6 +48,7 @@ def test_security_headers_and_minimal_health():
 def test_seeded_users_encrypted_and_legacy_demo_removed():
     expected = {
         "git2026": ("admin", "MIDES"),
+        "pnud": ("admin", "MIDES"),
         "pii": ("validador_pii", "MIDES"),
         "mides": ("analista_tecnico", "MIDES"),
         "conred": ("analista_tecnico", "CONRED"),
